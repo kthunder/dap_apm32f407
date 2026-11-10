@@ -26,6 +26,7 @@ target_sources(CherryDAP INTERFACE
     ${CMAKE_SOURCE_DIR}/${DAP_PATH}/Source/DAP.c
     ${CMAKE_SOURCE_DIR}/${DAP_PATH}/Source/JTAG_DP.c
     ${CMAKE_SOURCE_DIR}/${DAP_PATH}/Source/SW_DP.c
+    ${CMAKE_SOURCE_DIR}/${DAP_PATH}/Source/RVSWD_DP.c
     ${CMAKE_SOURCE_DIR}/${DAP_PATH}/Source/SWO.c
     ${CMAKE_SOURCE_DIR}/${DAP_PATH}/Source/UART.c
 )
