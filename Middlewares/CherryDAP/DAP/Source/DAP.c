@@ -439,9 +439,9 @@ static uint32_t DAP_SWJ_Clock(const uint8_t *request, uint8_t *response) {
 #define JTAG_CYCLE_TMS(tms) \
     do                      \
     {                       \
+        iPIN_TCK_CLR();      \
         iPIN_TMS_OUT(tms);   \
         iPIN_TCK_SET();      \
-        iPIN_TCK_CLR();      \
     } while (0);
 
 static void JTAG_sequence_escape(uint32_t n)
@@ -493,18 +493,121 @@ void cJTAG_tms(uint32_t bits, uint8_t* ucTMS)
     for (size_t i = 0; i < bits; i++) {
         tms = (ucTMS[i/8] >> (i%8)) & 1;
 
-    JTAG_CYCLE_TCK_FAST(tms, 1, tdo);
+        JTAG_CYCLE_TCK_FAST(tms, 1, tdo);
 
     }
     (void)tdo;
 }
 
+// extern uint32_t * delay_cjtag;
+
+// #define cJTAG_DELAY() PIN_DELAY_SLOWX(*delay_cjtag);
+
+void WriteEscapeSeq(uint32_t n)
+{
+    JTAG_sequence_escape(n);
+}
+
+void WriteTMS(uint32_t nTMS, uint32_t n)
+{
+    JTAG_sequence_tms(nTMS, n);
+}
+
+void SetCmdLevel(uint32_t n)
+{
+    // while (--n>0) {
+    //     JTAG_sequence_tms(0b01101, 5);  // ZBS
+    // }
+    JTAG_sequence_tms(0b01101, 5);  // ZBS
+    JTAG_sequence_tms(0b01101, 5);  // ZBS
+    JTAG_sequence_tms(0b011001, 6); // Shift-DR
+}
+
+void WriteTAP7Cmd1Param(uint32_t Command, uint32_t Param)
+{
+    uint32_t t1 = 0b0110<<(Command+1)|0b1;
+    uint32_t t2 = 0b0110<<(Param+1)|0b1;
+    JTAG_sequence_tms(t1, 4+Command+1);  // Command
+    JTAG_sequence_tms(t2, 4+Param+1);    // Param
+}
+
+void WriteOScan1(uint32_t tms, uint32_t tdi, uint32_t n)
+{
+    uint32_t xTDO = 0;
+    for (uint32_t i=0; i<n; i++) {
+      JTAG_CYCLE_TCK_FAST((tms>>i)&1, (tdi>>i)&1, xTDO);
+    }
+}
+void WriteTAP7Cmd1ParamOScan1(uint32_t Command, uint32_t Param)
+{
+    uint32_t t1 = 0b0110<<(Command+1)|0b1;
+    uint32_t t2 = 0b0110<<(Param+1)|0b1;
+    WriteOScan1(t1, 0, 4+Command+1);  // Command
+    WriteOScan1(t2, 0, 4+Param+1);    // Param
+}
+
+
 void cJtag_active(void)
 {
-    JTAG_sequence_escape(10);
-    JTAG_sequence_tms(0xFFFF, 24);
-    JTAG_sequence_escape(7);
-    JTAG_sequence_tms(0x08C, 12);
+    WriteEscapeSeq(10);
+    WriteTMS(0xFFFF, 24);
+    WriteEscapeSeq(7);
+    WriteTMS(0x08C, 12);
+}
+
+void cJtag_active_long1(void)
+{
+    WriteEscapeSeq(10);        // Escape sequence "Reset": >= 8 TMS line state changes while TCK == HIGH
+                              // cJTAG TAP7 is in JScan0 mode now (TCK + TMS are transmitted)
+    WriteTMS(0xFFFFFFFF, 22);  // >= 22 dummy clocks with TMS == HIGH. TAP: ??? => Reset
+    WriteTMS(0x00, 1);         // TAP: Reset -> Idle
+    WriteEscapeSeq(7);         // Escape sequence "Selection"
+    WriteTMS(0x00, 4);         // 4-bit OAC sequence: Wake-up TAP7 of all technologies
+    WriteTMS(0x00, 4);         // 4-bit EC sequence: Use long-form selection sequence that also allows to specify the active format in detail
+    WriteTMS(0x00000000, 24);  // Write all 0s for 24-bit global register init values: SCNFMT, DLYC, RDYC, TPST, TPPREV, TP_DELN
+    WriteTMS(0x00, 4);         // Check packet
+    SetCmdLevel(2);            // Set command level to 2 and lock it
+    WriteTAP7Cmd1Param(1, 1);  // STC1.SREDGE = 1
+    WriteTAP7Cmd1Param(3, 9);  // STFMT[4:0] == 9 => OScan1
+    WriteTMS(0x00, 4);         // Check packet
+                              // OScan1 protocol is active from now on
+    WriteTAP7Cmd1ParamOScan1(7, 0);  // MSC = 0
+    WriteOScan1(0, 0, 1);      // Needed for SPA to CPA transition
+    WriteTMS(0x00, 4);         // Check packet
+    WriteOScan1(0x1B, 0, 6);   // Exit command level 2: Idle -> DR-Scan -> IR-Scan -> Capture-IR -> Exit1-IR -> Update-IR -> Idle
+                              // J-Link will start communicating with the target core itself. OScan1 is used all the time from now on
+}
+void cJtag_active_long(void)
+{
+    WriteEscapeSeq(10);        // Escape sequence "Reset": >= 8 TMS line state changes while TCK == HIGH
+                              // cJTAG TAP7 is in JScan0 mode now (TCK + TMS are transmitted)
+    PIN_DELAY_SLOWX(5000);
+    WriteTMS(0xFFFFFFFF, 22);  // >= 22 dummy clocks with TMS == HIGH. TAP: ??? => Reset
+    WriteTMS(0x00, 1);         // TAP: Reset -> Idle
+    PIN_DELAY_SLOWX(5000);
+    WriteEscapeSeq(7);         // Escape sequence "Selection"
+    PIN_DELAY_SLOWX(5000);
+    WriteTMS(0x00, 4);         // 4-bit OAC sequence: Wake-up TAP7 of all technologies
+    WriteTMS(0x00, 4);         // 4-bit EC sequence: Use long-form selection sequence that also allows to specify the active format in detail
+    WriteTMS(0x00000000, 24);  // Write all 0s for 24-bit global register init values: SCNFMT, DLYC, RDYC, TPST, TPPREV, TP_DELN
+    PIN_DELAY_SLOWX(5000);
+    WriteTMS(0x00, 4);         // Check packet
+    PIN_DELAY_SLOWX(5000);
+    SetCmdLevel(2);            // Set command level to 2 and lock it
+    WriteTAP7Cmd1Param(1, 1);  // STC1.SREDGE = 1
+    WriteTAP7Cmd1Param(3, 9);  // STFMT[4:0] == 9 => OScan1
+    PIN_DELAY_SLOWX(5000);
+    WriteTMS(0x00, 4);         // Check packet
+                              // OScan1 protocol is active from now on
+    PIN_DELAY_SLOWX(5000);
+    WriteTAP7Cmd1ParamOScan1(7, 0);  // MSC = 0
+    WriteOScan1(0, 0, 1);      // Needed for SPA to CPA transition
+    PIN_DELAY_SLOWX(5000);
+    WriteTMS(0x00, 4);         // Check packet
+    PIN_DELAY_SLOWX(5000);
+    WriteOScan1(0x1B, 0, 6);   // Exit command level 2: Idle -> DR-Scan -> IR-Scan -> Capture-IR -> Exit1-IR -> Update-IR -> Idle
+                              // J-Link will start communicating with the target core itself. OScan1 is used all the time from now on
+    PIN_DELAY_SLOWX(5000);
 }
 
 // Process SWJ Sequence command and prepare response

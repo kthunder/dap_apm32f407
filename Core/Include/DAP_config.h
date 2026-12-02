@@ -90,7 +90,7 @@ This information includes:
 /// Default communication speed on the Debug Access Port for SWD and JTAG mode.
 /// Used to initialize the default SWD/JTAG clock frequency.
 /// The command \ref DAP_SWJ_Clock can be used to overwrite this default setting.
-#define DAP_DEFAULT_SWJ_CLOCK   5000000U        ///< Default SWD/JTAG clock frequency in Hz.
+#define DAP_DEFAULT_SWJ_CLOCK   1000000U        ///< Default SWD/JTAG clock frequency in Hz.
 
 /// Maximum Package Size for Command and Response data.
 /// This configuration settings is used to optimize the communication performance with the
@@ -406,7 +406,7 @@ __STATIC_INLINE void PORT_JTAG_SETUP (void) {
 
     DAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
 
-    DAL_GPIO_WritePin(GPIOC, PIN_CLK | PIN_DIO | PIN_nRESET, GPIO_PIN_RESET);
+    DAL_GPIO_WritePin(GPIOC, PIN_CLK | PIN_DIO | PIN_nRESET, GPIO_PIN_SET);
     DAL_GPIO_WritePin(GPIOC, PIN_DIR, GPIO_PIN_SET);
     extern void set_vref(uint32_t mv);
     extern uint32_t cJtag_vref;
@@ -445,7 +445,7 @@ __STATIC_INLINE void PORT_SWD_SETUP (void) {
     DAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
 
     // DAL_GPIO_WritePin(GPIOC, PIN_CLK | PIN_DIO | PIN_nRESET, GPIO_PIN_RESET);
-    DAL_GPIO_WritePin(GPIOC, PIN_CLK | PIN_DIO, GPIO_PIN_RESET);
+    DAL_GPIO_WritePin(GPIOC, PIN_CLK | PIN_DIO, GPIO_PIN_SET);
     DAL_GPIO_WritePin(GPIOC, PIN_DIR, GPIO_PIN_SET);
     extern void set_vref(uint32_t mv);
     set_vref(3300);

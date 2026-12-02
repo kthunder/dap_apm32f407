@@ -164,11 +164,17 @@ uint32_t DAP_ProcessVendorCommand(const uint8_t *request, uint8_t *response) {
     }
     case ID_DAP_Vendor31: {
         num += 1U << 16;           // increment request count
-        if (*request == 1U) {      // when first command data byte is 1
     extern void cJtag_active(void);
+    extern void cJtag_active_long(void);
     extern uint8_t cJtag_enabled;
+        if (*request == 1U) {        // short connect sequence (2-wire only)
             cJtag_enabled = 1;       // enable cJTAG
-            cJtag_active(); 
+            cJtag_active();
+            *response++ = DAP_OK;
+            num++;
+        } else if (*request == 2U) { // standard connect sequence (4-wire compatible)
+            cJtag_enabled = 1;       // enable cJTAG
+            cJtag_active_long();
             *response++ = DAP_OK;
             num++;
         }
